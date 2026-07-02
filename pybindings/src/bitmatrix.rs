@@ -320,6 +320,20 @@ impl PyBitMatrix {
         self.__matmul__(other)
     }
 
+    /// Matrix multiplication modulo 2^i, returned as bit matrices
+    pub fn mul_carries(&self, other: &PyBitMatrix, i: usize) -> PyResult<Vec<PyBitMatrix>> {
+        match self.inner.mul_carries(&other.inner, i) {
+            Ok(result) => Ok(result
+                .into_iter()
+                .map(|m| PyBitMatrix { inner: m })
+                .collect()),
+            Err(e) => Err(PyValueError::new_err(format!(
+                "Matrix multiplication with carries failed: {}",
+                e
+            ))),
+        }
+    }
+
     /// Matrix power (repeated multiplication)
     pub fn __pow__(&self, exponent: usize, _modulus: Option<&PyBitMatrix>) -> PyResult<Self> {
         if self.inner.rows() != self.inner.cols() {

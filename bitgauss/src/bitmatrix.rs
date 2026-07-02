@@ -534,6 +534,81 @@ impl BitMatrix {
         Ok(res)
     }
 
+    /// Multiplies two matrices modulo 4 and returns the low bits and carry bits.
+    ///
+    /// The first returned matrix is the GF(2) product. The second returned matrix
+    /// stores the 2's bit of each product entry, so `low + 2 * carry` is the
+    /// matrix product modulo 4.
+    pub fn mul_carry(&self, other: &Self) -> Result<(Self, Self), BitMatrixError> {
+        if self.cols() != other.rows() {
+            return Err(BitMatrixError(format!(
+                "Cannot multiply matrices of dimensions {}x{} and {}x{}",
+                self.rows(),
+                self.cols(),
+                other.rows(),
+                other.cols()
+            )));
+        }
+
+        let mut res = BitMatrix::zeros(self.rows, other.cols);
+        let mut carry = BitMatrix::zeros(self.rows, other.cols);
+
+        for i in 0..self.rows {
+            let row = res.row_mut(i);
+            let carry_row = carry.row_mut(i);
+            for (j, b) in self.row(i).iter().enumerate() {
+                if b {
+                    let other_row = other.row(j);
+                    let mut carry_bits = row.to_owned();
+                    *carry_bits &= other_row;
+                    *carry_row ^= &carry_bits;
+                    *row ^= other_row;
+                }
+            }
+        }
+
+        Ok((res, carry))
+    }
+
+    /// Multiplies two matrices modulo `2^i` and returns the bit matrices.
+    ///
+    /// The returned vector contains `A_0, A_1, ..., A_{i-1}`, where `A_0` is
+    /// the GF(2) product and each later matrix stores the carry bits from the
+    /// previous matrix. Thus `A_0 + 2*A_1 + 4*A_2 + ...` is the matrix product
+    /// modulo `2^i`.
+    pub fn mul_carries(&self, other: &Self, i: usize) -> Result<Vec<Self>, BitMatrixError> {
+        if self.cols() != other.rows() {
+            return Err(BitMatrixError(format!(
+                "Cannot multiply matrices of dimensions {}x{} and {}x{}",
+                self.rows(),
+                self.cols(),
+                other.rows(),
+                other.cols()
+            )));
+        }
+
+        let mut res = (0..i)
+            .map(|_| BitMatrix::zeros(self.rows, other.cols))
+            .collect::<Vec<_>>();
+
+        for row_idx in 0..self.rows {
+            for (other_row_idx, b) in self.row(row_idx).iter().enumerate() {
+                if b {
+                    let mut carry_bits = other.row(other_row_idx).to_owned();
+                    for layer in res.iter_mut() {
+                        let row = layer.row_mut(row_idx);
+                        let mut next_carry = row.to_owned();
+                        *next_carry &= &carry_bits;
+                        *row ^= &carry_bits;
+                        carry_bits = next_carry;
+                    }
+                }
+            }
+        }
+
+        Ok(res)
+    }
+
     /// Tries to multiply with the given `BitVector` (considered as a column vector)
     /// and returns the result
     pub fn try_mul_vector(&self, vector: &BitVector) -> Result<BitVector, BitMatrixError> {
