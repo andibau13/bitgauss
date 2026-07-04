@@ -266,6 +266,70 @@ class TestBitMatrixOperations:
         
         with pytest.raises(ValueError, match="Matrix multiplication failed"):
             _ = a @ b
+
+    def test_matrix_mod2_sum(self):
+        """Test matrix addition modulo 2."""
+        a = BitMatrix.from_list([
+            [True, False, True],
+            [False, True, True],
+        ])
+        b = BitMatrix.from_list([
+            [True, True, False],
+            [False, True, False],
+        ])
+        expected = BitMatrix.from_list([
+            [False, True, True],
+            [False, False, True],
+        ])
+
+        assert a + b == expected
+        assert a.mod2_sum(b) == expected
+
+        a += b
+        assert a == expected
+
+    def test_matrix_mod2_sum_dimension_mismatch(self):
+        """Test matrix addition modulo 2 with incompatible dimensions."""
+        a = BitMatrix(2, 3)
+        b = BitMatrix(3, 2)
+
+        with pytest.raises(ValueError, match="Matrix addition failed"):
+            _ = a + b
+
+        with pytest.raises(ValueError, match="In-place matrix addition failed"):
+            a += b
+
+    def test_matrix_bitwise_and(self):
+        """Test matrix bitwise AND."""
+        a = BitMatrix.from_list([
+            [True, False, True],
+            [False, True, True],
+        ])
+        b = BitMatrix.from_list([
+            [True, True, False],
+            [False, True, False],
+        ])
+        expected = BitMatrix.from_list([
+            [True, False, False],
+            [False, True, False],
+        ])
+
+        assert (a & b) == expected
+        assert a.bitwise_and(b) == expected
+
+        a &= b
+        assert a == expected
+
+    def test_matrix_bitwise_and_dimension_mismatch(self):
+        """Test matrix bitwise AND with incompatible dimensions."""
+        a = BitMatrix(2, 3)
+        b = BitMatrix(3, 2)
+
+        with pytest.raises(ValueError, match="Matrix bitwise AND failed"):
+            _ = a & b
+
+        with pytest.raises(ValueError, match="In-place matrix bitwise AND failed"):
+            a &= b
     
     def test_inplace_matrix_multiplication(self):
         """Test in-place matrix multiplication."""

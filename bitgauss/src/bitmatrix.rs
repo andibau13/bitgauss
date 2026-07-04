@@ -3,7 +3,7 @@ use rand::Rng;
 use rustc_hash::FxHashMap;
 use std::{
     fmt,
-    ops::{Index, Mul},
+    ops::{Add, AddAssign, BitAnd, BitAndAssign, Index, Mul},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -534,15 +534,13 @@ impl BitMatrix {
         Ok(res)
     }
 
-    /// Multiplies two matrices modulo 4 and returns the low bits and carry bits.
+    /// Tries to add two matrices modulo 2 and returns the result
     ///
-    /// The first returned matrix is the GF(2) product. The second returned matrix
-    /// stores the 2's bit of each product entry, so `low + 2 * carry` is the
-    /// matrix product modulo 4.
-    pub fn mul_carry(&self, other: &Self) -> Result<(Self, Self), BitMatrixError> {
-        if self.cols() != other.rows() {
+    /// Returns an error if the matrices have different dimensions.
+    pub fn try_mod2_sum(&self, other: &Self) -> Result<Self, BitMatrixError> {
+        if self.rows() != other.rows() || self.cols() != other.cols() {
             return Err(BitMatrixError(format!(
-                "Cannot multiply matrices of dimensions {}x{} and {}x{}",
+                "Cannot add matrices of dimensions {}x{} and {}x{}",
                 self.rows(),
                 self.cols(),
                 other.rows(),
@@ -550,24 +548,118 @@ impl BitMatrix {
             )));
         }
 
-        let mut res = BitMatrix::zeros(self.rows, other.cols);
-        let mut carry = BitMatrix::zeros(self.rows, other.cols);
+        let col_blocks = min_blocks(self.cols());
+        let mut data = BitData::with_capacity(self.rows() * col_blocks);
 
-        for i in 0..self.rows {
-            let row = res.row_mut(i);
-            let carry_row = carry.row_mut(i);
-            for (j, b) in self.row(i).iter().enumerate() {
-                if b {
-                    let other_row = other.row(j);
-                    let mut carry_bits = row.to_owned();
-                    *carry_bits &= other_row;
-                    *carry_row ^= &carry_bits;
-                    *row ^= other_row;
-                }
+        for i in 0..self.rows() {
+            let self_start = i * self.col_blocks;
+            let other_start = i * other.col_blocks;
+            for j in 0..col_blocks {
+                data.push_block(self.data[self_start + j] ^ other.data[other_start + j]);
             }
         }
 
-        Ok((res, carry))
+        Ok(BitMatrix {
+            rows: self.rows(),
+            cols: self.cols(),
+            col_blocks,
+            data,
+        })
+    }
+
+    /// Adds another matrix to this one modulo 2.
+    ///
+    /// Returns an error if the matrices have different dimensions.
+    pub fn try_add_mod2_assign(&mut self, other: &Self) -> Result<(), BitMatrixError> {
+        if self.rows() != other.rows() || self.cols() != other.cols() {
+            return Err(BitMatrixError(format!(
+                "Cannot add matrices of dimensions {}x{} and {}x{}",
+                self.rows(),
+                self.cols(),
+                other.rows(),
+                other.cols()
+            )));
+        }
+
+        let col_blocks = min_blocks(self.cols());
+        for i in 0..self.rows() {
+            let self_start = i * self.col_blocks;
+            let other_start = i * other.col_blocks;
+            for j in 0..col_blocks {
+                self.data[self_start + j] ^= other.data[other_start + j];
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Adds two matrices modulo 2.
+    pub fn mod2_sum(&self, other: &Self) -> Self {
+        self.try_mod2_sum(other).unwrap()
+    }
+
+    /// Tries to compute the bitwise AND of two matrices and returns the result
+    ///
+    /// Returns an error if the matrices have different dimensions.
+    pub fn try_bitwise_and(&self, other: &Self) -> Result<Self, BitMatrixError> {
+        if self.rows() != other.rows() || self.cols() != other.cols() {
+            return Err(BitMatrixError(format!(
+                "Cannot bitwise AND matrices of dimensions {}x{} and {}x{}",
+                self.rows(),
+                self.cols(),
+                other.rows(),
+                other.cols()
+            )));
+        }
+
+        let col_blocks = min_blocks(self.cols());
+        let mut data = BitData::with_capacity(self.rows() * col_blocks);
+
+        for i in 0..self.rows() {
+            let self_start = i * self.col_blocks;
+            let other_start = i * other.col_blocks;
+            for j in 0..col_blocks {
+                data.push_block(self.data[self_start + j] & other.data[other_start + j]);
+            }
+        }
+
+        Ok(BitMatrix {
+            rows: self.rows(),
+            cols: self.cols(),
+            col_blocks,
+            data,
+        })
+    }
+
+    /// Computes the bitwise AND of two matrices.
+    pub fn bitwise_and(&self, other: &Self) -> Self {
+        self.try_bitwise_and(other).unwrap()
+    }
+
+    /// Computes the bitwise AND of this matrix with another matrix in place.
+    ///
+    /// Returns an error if the matrices have different dimensions.
+    pub fn try_bitwise_and_assign(&mut self, other: &Self) -> Result<(), BitMatrixError> {
+        if self.rows() != other.rows() || self.cols() != other.cols() {
+            return Err(BitMatrixError(format!(
+                "Cannot bitwise AND matrices of dimensions {}x{} and {}x{}",
+                self.rows(),
+                self.cols(),
+                other.rows(),
+                other.cols()
+            )));
+        }
+
+        let col_blocks = min_blocks(self.cols());
+        for i in 0..self.rows() {
+            let self_start = i * self.col_blocks;
+            let other_start = i * other.col_blocks;
+            for j in 0..col_blocks {
+                self.data[self_start + j] &= other.data[other_start + j];
+            }
+        }
+
+        Ok(())
     }
 
     /// Multiplies two matrices modulo `2^i` and returns the bit matrices.
@@ -774,13 +866,13 @@ impl BitMatrix {
 
         basis
     }
-    
+
     // added by andi
     pub fn nullspace_matrix(&self) -> BitMatrix {
         let basis = self.nullspace();
 
-        let n = self.cols();   // ambient dimension
-        let k = basis.len();   // number of basis vectors
+        let n = self.cols(); // ambient dimension
+        let k = basis.len(); // number of basis vectors
 
         // Empty basis => n x 0 matrix
         if k == 0 {
@@ -793,7 +885,6 @@ impl BitMatrix {
         // Put that into column j of the output.
         BitMatrix::build(n, k, |i, j| basis[j].bit(0, i))
     }
-
 }
 
 /// Two matrices are considered equal if they represent the same logical matrix, possibly with different
@@ -909,6 +1000,72 @@ impl Mul for &BitMatrix {
     /// Multiplies two matrices.
     fn mul(self, rhs: Self) -> Self::Output {
         self.try_mul(rhs).unwrap()
+    }
+}
+
+impl Add for &BitMatrix {
+    type Output = BitMatrix;
+
+    /// Adds two matrices modulo 2.
+    fn add(self, rhs: Self) -> Self::Output {
+        self.try_mod2_sum(rhs).unwrap()
+    }
+}
+
+impl Add for BitMatrix {
+    type Output = BitMatrix;
+
+    /// Adds two matrices modulo 2.
+    fn add(mut self, rhs: Self) -> Self::Output {
+        self += rhs;
+        self
+    }
+}
+
+impl AddAssign<&BitMatrix> for BitMatrix {
+    /// Adds another matrix to this one modulo 2.
+    fn add_assign(&mut self, rhs: &BitMatrix) {
+        self.try_add_mod2_assign(rhs).unwrap();
+    }
+}
+
+impl AddAssign<BitMatrix> for BitMatrix {
+    /// Adds another matrix to this one modulo 2.
+    fn add_assign(&mut self, rhs: BitMatrix) {
+        *self += &rhs;
+    }
+}
+
+impl BitAnd for &BitMatrix {
+    type Output = BitMatrix;
+
+    /// Computes the bitwise AND of two matrices.
+    fn bitand(self, rhs: Self) -> Self::Output {
+        self.try_bitwise_and(rhs).unwrap()
+    }
+}
+
+impl BitAnd for BitMatrix {
+    type Output = BitMatrix;
+
+    /// Computes the bitwise AND of two matrices.
+    fn bitand(mut self, rhs: Self) -> Self::Output {
+        self &= rhs;
+        self
+    }
+}
+
+impl BitAndAssign<&BitMatrix> for BitMatrix {
+    /// Computes the bitwise AND of this matrix with another matrix in place.
+    fn bitand_assign(&mut self, rhs: &BitMatrix) {
+        self.try_bitwise_and_assign(rhs).unwrap();
+    }
+}
+
+impl BitAndAssign<BitMatrix> for BitMatrix {
+    /// Computes the bitwise AND of this matrix with another matrix in place.
+    fn bitand_assign(&mut self, rhs: BitMatrix) {
+        *self &= &rhs;
     }
 }
 
@@ -1080,6 +1237,49 @@ mod test {
             }
         }
         // println!("{}\n*\n{}\n=\n{}", m1, m2, m3);
+    }
+
+    #[test]
+    fn matrix_mod2_sum() {
+        let m1 = BitMatrix::from_bool_vec(&vec![vec![true, false, true], vec![false, true, true]]);
+        let m2 = BitMatrix::from_bool_vec(&vec![vec![true, true, false], vec![false, true, false]]);
+        let expected =
+            BitMatrix::from_bool_vec(&vec![vec![false, true, true], vec![false, false, true]]);
+
+        assert_eq!(&m1 + &m2, expected);
+        assert_eq!(m1.mod2_sum(&m2), expected);
+
+        let mut assigned = m1.clone();
+        assigned += &m2;
+        assert_eq!(assigned, expected);
+    }
+
+    #[test]
+    fn matrix_bitwise_and() {
+        let m1 = BitMatrix::from_bool_vec(&vec![vec![true, false, true], vec![false, true, true]]);
+        let m2 = BitMatrix::from_bool_vec(&vec![vec![true, true, false], vec![false, true, false]]);
+        let expected =
+            BitMatrix::from_bool_vec(&vec![vec![true, false, false], vec![false, true, false]]);
+
+        assert_eq!(&m1 & &m2, expected);
+        assert_eq!(m1.bitwise_and(&m2), expected);
+
+        let mut assigned = m1.clone();
+        assigned &= &m2;
+        assert_eq!(assigned, expected);
+    }
+
+    #[test]
+    fn elementwise_ops_dimension_mismatch() {
+        let m1 = BitMatrix::zeros(2, 3);
+        let m2 = BitMatrix::zeros(3, 2);
+
+        assert!(m1.try_mod2_sum(&m2).is_err());
+        assert!(m1.try_bitwise_and(&m2).is_err());
+
+        let mut assigned = m1.clone();
+        assert!(assigned.try_add_mod2_assign(&m2).is_err());
+        assert!(assigned.try_bitwise_and_assign(&m2).is_err());
     }
 
     #[test]

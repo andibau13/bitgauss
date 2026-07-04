@@ -5,7 +5,6 @@ use pyo3::{prelude::*, IntoPyObjectExt};
 use numpy::PyReadonlyArray2;
 use numpy::{IntoPyArray, PyArray2};
 
-
 // Assuming these are the original imports/dependencies from your Rust code
 // You'll need to adjust these based on your actual crate structure
 use bitgauss::BitMatrix;
@@ -193,7 +192,6 @@ impl PyBitMatrix {
         }
     }
 
-
     /// Returns a copy of the matrix
     pub fn copy(&self) -> Self {
         PyBitMatrix {
@@ -318,6 +316,70 @@ impl PyBitMatrix {
     /// Supports both matrix-matrix and matrix-vector multiplication
     pub fn matmul(&self, other: PyObject) -> PyResult<PyObject> {
         self.__matmul__(other)
+    }
+
+    /// Matrix addition modulo 2
+    pub fn mod2_sum(&self, other: &PyBitMatrix) -> PyResult<Self> {
+        match self.inner.try_mod2_sum(&other.inner) {
+            Ok(result) => Ok(PyBitMatrix { inner: result }),
+            Err(e) => Err(PyValueError::new_err(format!(
+                "Matrix addition failed: {}",
+                e
+            ))),
+        }
+    }
+
+    /// Matrix addition modulo 2 using the + operator
+    pub fn __add__(&self, other: &PyBitMatrix) -> PyResult<Self> {
+        self.mod2_sum(other)
+    }
+
+    /// Right-hand matrix addition modulo 2
+    pub fn __radd__(&self, other: &PyBitMatrix) -> PyResult<Self> {
+        other.mod2_sum(self)
+    }
+
+    /// In-place matrix addition modulo 2 using +=
+    pub fn __iadd__(&mut self, other: &PyBitMatrix) -> PyResult<()> {
+        match self.inner.try_add_mod2_assign(&other.inner) {
+            Ok(()) => Ok(()),
+            Err(e) => Err(PyValueError::new_err(format!(
+                "In-place matrix addition failed: {}",
+                e
+            ))),
+        }
+    }
+
+    /// Bitwise AND of two matrices
+    pub fn bitwise_and(&self, other: &PyBitMatrix) -> PyResult<Self> {
+        match self.inner.try_bitwise_and(&other.inner) {
+            Ok(result) => Ok(PyBitMatrix { inner: result }),
+            Err(e) => Err(PyValueError::new_err(format!(
+                "Matrix bitwise AND failed: {}",
+                e
+            ))),
+        }
+    }
+
+    /// Bitwise AND using the & operator
+    pub fn __and__(&self, other: &PyBitMatrix) -> PyResult<Self> {
+        self.bitwise_and(other)
+    }
+
+    /// Right-hand bitwise AND
+    pub fn __rand__(&self, other: &PyBitMatrix) -> PyResult<Self> {
+        other.bitwise_and(self)
+    }
+
+    /// In-place bitwise AND using &=
+    pub fn __iand__(&mut self, other: &PyBitMatrix) -> PyResult<()> {
+        match self.inner.try_bitwise_and_assign(&other.inner) {
+            Ok(()) => Ok(()),
+            Err(e) => Err(PyValueError::new_err(format!(
+                "In-place matrix bitwise AND failed: {}",
+                e
+            ))),
+        }
     }
 
     /// Matrix multiplication modulo 2^i, returned as bit matrices
@@ -446,13 +508,11 @@ impl PyBitMatrix {
         let rows = self.inner.rows();
         let cols = self.inner.cols();
 
-        let arr = numpy::ndarray::Array2::from_shape_fn((rows, cols), |(i, j)| {
-            self.inner.bit(i, j)
-        });
+        let arr =
+            numpy::ndarray::Array2::from_shape_fn((rows, cols), |(i, j)| self.inner.bit(i, j));
 
         arr.into_pyarray(py)
     }
-
 
     /// Matrix equality comparison
     pub fn __eq__(&self, other: &PyBitMatrix) -> bool {

@@ -378,6 +378,38 @@ class BitMatrix:
             ValueError: If matrix dimensions are incompatible
         """
         ...
+
+    def mod2_sum(self, other: 'BitMatrix') -> 'BitMatrix':
+        """Add two matrices modulo 2."""
+        ...
+
+    def __add__(self, other: 'BitMatrix') -> 'BitMatrix':
+        """Matrix addition modulo 2 using the + operator."""
+        ...
+
+    def __radd__(self, other: 'BitMatrix') -> 'BitMatrix':
+        """Right-hand matrix addition modulo 2."""
+        ...
+
+    def __iadd__(self, other: 'BitMatrix') -> None:
+        """In-place matrix addition modulo 2 using +=."""
+        ...
+
+    def bitwise_and(self, other: 'BitMatrix') -> 'BitMatrix':
+        """Compute the bitwise AND of two matrices."""
+        ...
+
+    def __and__(self, other: 'BitMatrix') -> 'BitMatrix':
+        """Bitwise AND using the & operator."""
+        ...
+
+    def __rand__(self, other: 'BitMatrix') -> 'BitMatrix':
+        """Right-hand bitwise AND."""
+        ...
+
+    def __iand__(self, other: 'BitMatrix') -> None:
+        """In-place bitwise AND using &=."""
+        ...
     
     def __pow__(self, exponent: int) -> 'BitMatrix':
         """
